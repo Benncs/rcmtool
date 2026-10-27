@@ -101,7 +101,7 @@ impl CMHandle {
         ));
 
         Ok(Self {
-            model: Arc::new(CMModel::init(cm_geometry.clone())),
+            model: Arc::new(CMModel::init(cm_geometry.clone())?),
             balance: Default::default(),
             _root_result: String::from("./test"),
             eg_geometry,

@@ -124,18 +124,17 @@ impl CMModel {
         self.geometry.get_grid().unwrap()
     }
 
-    pub fn init(geometry: Arc<CMGeometry>) -> Self {
+    pub fn init(geometry: Arc<CMGeometry>) -> Result<Self, CoreError> {
         println!("Init model with {} compartment", geometry.n_zone());
         let volume_element_count = geometry.get_count_volume_element_first_pass();
 
         let n_zone_with_volume_element = volume_element_count.n_zone_with_volume_element();
 
         if n_zone_with_volume_element != geometry.n_zone() {
-            unimplemented!(
-                "Detected compartment should be the same as given by user {} vs {}",
+            return Err(CoreError::CompartmentDetectionUser(
                 n_zone_with_volume_element,
-                geometry.n_zone()
-            )
+                geometry.n_zone(),
+            ));
         }
 
         let interface_count_raw = volume_element_count.at_interface.clone();
@@ -161,7 +160,7 @@ impl CMModel {
 
         model.interfaces.fill(&model.geometry, &interface_count_raw);
 
-        model
+        Ok(model)
     }
 
     #[allow(unused)]

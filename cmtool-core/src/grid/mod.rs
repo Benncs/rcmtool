@@ -11,8 +11,8 @@ use std::f64;
 #[cfg(feature = "use_vtk")]
 pub(crate) mod vtk;
 
-use crate::coordinates::*;
 use crate::utils::AxisPoints;
+use crate::{CoreError, coordinates::*};
 
 /// Represents the type of mesh geometry.
 #[derive(PartialEq, Clone, Copy)]
@@ -266,7 +266,7 @@ pub trait CompartmentMeshManip {
     fn get_interface_plane(&self, cell1_id: usize, cell2_id: usize) -> (BoundedPlane, usize);
 
     fn cell_from_ax_points(&self, axis_points: &AxisPoints) -> Option<usize>;
-    fn get_boundary(&self) -> Vec<usize>;
+    fn get_boundary(&self) -> Result<Vec<usize>, CoreError>;
 }
 /// A compartment mesh grid.
 ///
@@ -692,7 +692,7 @@ impl CompartmentMeshManip for MeshCylindrical {
         axis_points
     }
 
-    fn get_boundary(&self) -> Vec<usize> {
+    fn get_boundary(&self) -> Result<Vec<usize>, CoreError> {
         let (n_r, n_theta, n_z) = (
             self.n_points_axis(0),
             self.n_points_axis(1),
@@ -729,7 +729,7 @@ impl CompartmentMeshManip for MeshCylindrical {
             panic!("Detected number is not correct {} {}", expected, v.len());
         }
 
-        v
+        Ok(v)
     }
 }
 

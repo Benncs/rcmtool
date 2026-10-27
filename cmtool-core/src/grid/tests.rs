@@ -215,7 +215,7 @@ mod test {
         let ax3 = AxisDescriptor::new(0., MAX_AX3, 10);
         let mesh = get_mesh(MeshType::Cylindrical, [ax1, ax2, ax3]);
 
-        let mut v = mesh.get_boundary();
+        let mut v = mesh.get_boundary().expect("boundary");
         let w = [
             0, 9, 10, 19, 20, 29, 30, 39, 40, 49, 50, 59, 60, 69, 70, 79, 80, 89, 90, 99, 100, 109,
             110, 119, 120, 129, 130, 139, 140, 149, 150, 159, 160, 169, 170, 179, 180, 189, 190,
@@ -242,7 +242,7 @@ mod test {
         let ax3 = AxisDescriptor::new(0., MAX_AX3, n_z);
         let mesh = get_mesh(MeshType::Cylindrical, [ax1, ax2, ax3]);
 
-        let mut v = mesh.get_boundary();
+        let mut v = mesh.get_boundary().expect("boundary");
 
         //Both z faces plus the outer r shell of the remaining slices
         assert_eq!(v.len(), 2 * n_r * n_theta + n_theta * (n_z - 2));

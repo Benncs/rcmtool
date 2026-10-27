@@ -25,6 +25,8 @@ impl From<CoreErrorWrapper> for PyErr {
             CoreError::Data(data) => crate::PythonError::from(data).into(),
             CoreError::Custom(_) | CoreError::Handle => PyRuntimeError::new_err(message),
             CoreError::EGFormat => PyValueError::new_err(message),
+            CoreError::CompartmentDetection(_, _) => PyValueError::new_err(message),
+            CoreError::CompartmentDetectionUser(_, _) => PyValueError::new_err(message),
         }
     }
 }

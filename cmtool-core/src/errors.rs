@@ -42,4 +42,12 @@ pub enum CoreError {
 
     #[error("Ensigh Gold export is 'per-node' instead of 'per-element'")]
     EGFormat,
+
+    //FIXME: this should not happen
+    #[error("Detected number is not correct {0} {1}")]
+    CompartmentDetection(usize, usize),
+
+    //FIXME: this should not happen
+    #[error("Detected compartment should be the same as given by user {0} vs {1}")]
+    CompartmentDetectionUser(usize, usize),
 }
