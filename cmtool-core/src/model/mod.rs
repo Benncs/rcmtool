@@ -29,7 +29,7 @@ pub use balance::{BalanceReport, BalanceSettings};
 pub use geometry::{CMGeometry, InletPosition, OpenPhase};
 pub struct CMModel {
     geometry: Arc<CMGeometry>,
-    c_info: CompartmentInfo,
+    pub(crate) c_info: CompartmentInfo,
     interfaces: AInterfacesInfo,
 }
 
@@ -128,15 +128,6 @@ impl CMModel {
         println!("Init model with {} compartment", geometry.n_zone());
         let volume_element_count = geometry.get_count_volume_element_first_pass();
 
-        let n_zone_with_volume_element = volume_element_count.n_zone_with_volume_element();
-
-        if n_zone_with_volume_element != geometry.n_zone() {
-            return Err(CoreError::CompartmentDetectionUser(
-                n_zone_with_volume_element,
-                geometry.n_zone(),
-            ));
-        }
-
         let interface_count_raw = volume_element_count.at_interface.clone();
 
         let (c_info, interfaces) = volume_element_count.into_reduce();
@@ -158,7 +149,11 @@ impl CMModel {
 
         model.c_info.fill(&model.geometry);
 
-        model.interfaces.fill(&model.geometry, &interface_count_raw);
+        model.interfaces.fill(
+            &model.geometry,
+            &interface_count_raw,
+            &model.c_info.non_empty_compartments,
+        )?;
 
         Ok(model)
     }
@@ -215,7 +210,7 @@ impl CMModel {
         }
 
         if settings.do_balance {
-            let n_zone = self.geometry.n_zone();
+            let n_zone = self.c_info.n_non_empty_compartments();
 
             //A closed phase (None) needs no inlet/outlet
             let is_open = phase.is_some();
@@ -223,6 +218,8 @@ impl CMModel {
                 settings,
                 n_zone,
                 self.geometry.get_grid().unwrap(),
+                &self.c_info.n_volumes,
+                &self.c_info.non_empty_compartments,
                 &self.interfaces,
                 &mut flows,
                 phase,
@@ -236,7 +233,11 @@ impl CMModel {
             return Ok((data_flow, Some(balance)));
         }
 
-        let data_flow = get_data_flow(self.geometry.n_zone(), &self.interfaces.ids, &flows);
+        let data_flow = get_data_flow(
+            self.c_info.n_non_empty_compartments(),
+            &self.interfaces.ids,
+            &flows,
+        );
 
         Ok((data_flow, None))
     }
@@ -250,19 +251,24 @@ impl CMModel {
         model_scalar: Scalar,
     ) -> Result<cmtool_data::RawDataScalar, CoreError> {
         println!("Creating scalar {}", model_scalar.name.trim(),);
-        let mut scalar_field = RawDataScalar::new(self.geometry.n_zone());
+        let n_non_empty = self.c_info.n_non_empty_compartments();
+        let mut scalar_field = RawDataScalar::new(n_non_empty);
 
-        scalar_field.values = vec![(0.).into(); self.geometry.n_zone()];
+        scalar_field.values = vec![(0.).into(); n_non_empty];
 
-        let iterator = self.c_info.volumes.iter().zip(&mut scalar_field.values);
+        let iterator = self
+            .c_info
+            .non_empty_compartments
+            .iter()
+            .zip(&mut scalar_field.values);
 
-        for (volumes_i, field) in iterator {
-            field.value =
-                volumes_i
-                    .iter()
-                    .fold(0.0, |acc, ElementVolumeInfo { global_id, volume }| {
-                        acc + model_scalar[*global_id] * volume
-                    });
+        for (&compartment_id, field) in iterator {
+            field.value = self.c_info.volumes[compartment_id].iter().fold(
+                0.0,
+                |acc, ElementVolumeInfo { global_id, volume }| {
+                    acc + model_scalar[*global_id] * volume
+                },
+            );
         }
 
         Ok(scalar_field)
@@ -274,9 +280,14 @@ impl CMModel {
 
     pub fn get_real_volume(&self) -> Vec<f64> {
         self.c_info
-            .volumes
+            .non_empty_compartments
             .iter()
-            .map(|zone| zone.iter().map(|v| v.volume).sum())
+            .map(|&compartment_id| {
+                self.c_info.volumes[compartment_id]
+                    .iter()
+                    .map(|v| v.volume)
+                    .sum()
+            })
             .collect()
     }
 }

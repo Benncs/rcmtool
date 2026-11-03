@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::coordinates::*;
+use crate::errors::ModelError;
 use crate::grid::NeighborDirection;
 use crate::model::CMGeometry;
 use crate::utils::{compute_intersection_area, is_curved_face, tangent_plane_at};
@@ -89,7 +90,12 @@ impl AInterfacesInfo {
         self.n_facet.len()
     }
 
-    pub fn fill(&mut self, geometry: &CMGeometry, interface_count_raw: &[usize]) {
+    pub fn fill(
+        &mut self,
+        geometry: &CMGeometry,
+        interface_count_raw: &[usize],
+        non_empty_compartments: &[usize],
+    ) -> Result<(), ModelError> {
         let mut planes: Vec<BoundedPlane> = Vec::with_capacity(self.n_interfaces());
 
         let grid = geometry.get_grid().unwrap();
@@ -97,9 +103,9 @@ impl AInterfacesInfo {
         let mut interfaces_id_from_cells = vec![0; n_zones * n_zones];
         let mut interface_counter = 0;
 
-        for source_id in 0..n_zones {
-            for target_id in 0..n_zones {
-                if interface_count_raw[source_id * n_zones + target_id] == 0 {
+        for (source_id, &source_cell) in non_empty_compartments.iter().enumerate() {
+            for (target_id, &target_cell) in non_empty_compartments.iter().enumerate() {
+                if interface_count_raw[source_cell * n_zones + target_cell] == 0 {
                     continue;
                 }
 
@@ -109,10 +115,11 @@ impl AInterfacesInfo {
                     source_id,
                     target_id,
                 };
-                interfaces_id_from_cells[source_id * n_zones + target_id] = interface_id;
-                interfaces_id_from_cells[target_id * n_zones + source_id] = interface_id;
+                interfaces_id_from_cells[source_cell * n_zones + target_cell] = interface_id;
+                interfaces_id_from_cells[target_cell * n_zones + source_cell] = interface_id;
 
-                let (plane, direction_neighbors) = grid.get_interface_plane(source_id, target_id);
+                let (plane, direction_neighbors) =
+                    grid.get_interface_plane(source_cell, target_cell);
 
                 let origin = plane.origin.0;
                 let theta = origin[1].atan2(origin[0]);
@@ -121,6 +128,12 @@ impl AInterfacesInfo {
                 self.normal_axis[interface_id] = direction_neighbors;
             }
         }
+
+        //An interface left unfilled touches an empty compartment
+        if interface_counter != self.n_interfaces() {
+            return Err(ModelError::InterfaceEmptyCompartment);
+        }
+
         self.global_id_from_interface =
             self.count_interfaces_second_pass(geometry, &interfaces_id_from_cells);
         self.fill_area(geometry, &planes);
@@ -139,6 +152,7 @@ impl AInterfacesInfo {
         // }
 
         // self.check_areas(geometry);
+        Ok(())
     }
     #[allow(unused)]
     fn check_areas(&self, geometry: &CMGeometry) {

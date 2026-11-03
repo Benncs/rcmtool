@@ -179,10 +179,14 @@ fn fill_inlet_compartments(
 }
 
 ///Compartments the phase leaves through, the top layer
-fn fill_outlet_compartments(grid: &dyn CompartmentMesh, _: &OpenPhase) -> Vec<usize> {
+fn fill_outlet_compartments(
+    grid: &dyn CompartmentMesh,
+    non_empty_compartments: &[usize],
+    _: &OpenPhase,
+) -> Vec<usize> {
     let top = grid.n_points_axis(Z_AXIS) - 1;
-    (0..grid.number_cell())
-        .filter(|&cell| grid.cell_points(cell)[Z_AXIS] == top)
+    (0..non_empty_compartments.len())
+        .filter(|&zone| grid.cell_points(non_empty_compartments[zone])[Z_AXIS] == top)
         .collect()
 }
 
@@ -220,6 +224,8 @@ pub fn balance_2(
     settings: &BalanceSettings,
     n_zone: usize,
     grid: &dyn CompartmentMesh,
+    n_volumes: &[usize],
+    non_empty_compartments: &[usize],
     interfaces: &AInterfacesInfo,
     flows: &mut [InterfaceFlow],
     phase: Option<OpenPhase>,
@@ -234,13 +240,28 @@ pub fn balance_2(
         outlet: Vec::new(),
     };
 
-    let (inlet, outlet) = match &phase {
+    let (inlet_cells, outlet) = match &phase {
         Some(p) => (
             fill_inlet_compartments(grid, p),
-            fill_outlet_compartments(grid, p),
+            fill_outlet_compartments(grid, non_empty_compartments, p),
         ),
         None => (Vec::new(), Vec::new()),
     };
+
+    //An inlet in an empty compartment is a wrong position
+    if let Some(&(cell, _)) = inlet_cells.iter().find(|&&(cell, _)| n_volumes[cell] == 0) {
+        return Err(ModelError::InletInEmptyCell(cell));
+    }
+
+    //Inlet flow per cell then per compartment
+    let mut cell_flow = vec![0.0f64; grid.number_cell()];
+    for &(cell, f) in &inlet_cells {
+        cell_flow[cell] += f;
+    }
+    let inlet: Vec<(usize, f64)> = (0..non_empty_compartments.len())
+        .filter(|&zone| cell_flow[non_empty_compartments[zone]] > 0.)
+        .map(|zone| (zone, cell_flow[non_empty_compartments[zone]]))
+        .collect();
 
     //One more pass than scalings so that the residual checked is the one of the returned map
     for iteration in 0..=settings.max_iterations {

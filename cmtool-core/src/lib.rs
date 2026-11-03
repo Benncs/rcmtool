@@ -230,7 +230,14 @@ impl CMHandle {
     }
 
     pub fn dump_real_volume(&self, res_name: impl AsRef<std::path::Path>) -> Result<(), CoreError> {
-        let volumes_data: RawDataScalar = self.model.get_real_volume().into();
+        let volumes = self.model.get_real_volume();
+
+        //Check no empty compartment is written
+        if let Some(compartment_id) = volumes.iter().position(|&v| v == 0.) {
+            return Err(CoreError::EmptyCompartment(compartment_id));
+        }
+
+        let volumes_data: RawDataScalar = volumes.into();
 
         volumes_data.write_raw(&format!("{}.raw", res_name.as_ref().to_str().unwrap()))?;
 
@@ -362,10 +369,16 @@ impl CMHandle {
         let mesh = self.cm_geometry.get_grid().unwrap();
         let p = path.as_ref().to_str().unwrap();
         let mut vtk = mesh.get_vtk(p)?;
+        let non_empty_compartments = &self.model.c_info.non_empty_compartments;
 
         let mut add_cell = |name: &str, data: Vec<f64>| {
+            //Empty compartments are zero
+            let mut grid_data = vec![0.; mesh.number_cell()];
+            for (&compartment_id, value) in non_empty_compartments.iter().zip(data) {
+                grid_data[compartment_id] = value;
+            }
             let data_array = vtkio::model::DataArray::scalars(name, 1);
-            let data_array = data_array.with_vec(data);
+            let data_array = data_array.with_vec(grid_data);
             add_celldata_to_vtk(&mut vtk, vtkio::model::Attribute::DataArray(data_array));
         };
 

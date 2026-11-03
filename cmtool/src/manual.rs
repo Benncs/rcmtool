@@ -158,7 +158,7 @@ pub fn manual_main(common: CommonArgs, args: ManualArgs) -> Result<(), CmtoolErr
 
         //Compartments the gas went in and out through, dense: 0 outside of them
         if let Some(report) = report {
-            let n_zone = handle.grid().number_cell();
+            let n_zone = handle.real_volume().len();
             for (boundary, file, stype) in [
                 (&report.inlet, "inletG.raw", CMAExportType::GasInlet),
                 (&report.outlet, "outletG.raw", CMAExportType::GasOutlet),

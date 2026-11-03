@@ -16,6 +16,12 @@ pub enum ModelError {
     #[error("Open phase has no {0} compartment in the grid")]
     OpenBoundary(&'static str),
 
+    #[error("Inlet position falls in the empty compartment {0}")]
+    InletInEmptyCell(usize),
+
+    #[error("An interface touches an empty compartment")]
+    InterfaceEmptyCompartment,
+
     #[error("Open phase lets out {1} but gets {0}")]
     InletOutletMismatch(f64, f64),
 
@@ -40,14 +46,13 @@ pub enum CoreError {
     #[error("Model: {0}")]
     Model(#[from] ModelError),
 
+    #[error("Written volume of compartment {0} is zero")]
+    EmptyCompartment(usize),
+
     #[error("Ensigh Gold export is 'per-node' instead of 'per-element'")]
     EGFormat,
 
     //FIXME: this should not happen
     #[error("Detected number is not correct {0} {1}")]
     CompartmentDetection(usize, usize),
-
-    //FIXME: this should not happen
-    #[error("Detected compartment should be the same as given by user {0} vs {1}")]
-    CompartmentDetectionUser(usize, usize),
 }

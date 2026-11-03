@@ -23,6 +23,8 @@ impl Default for ElementVolumeInfo {
 pub struct CompartmentInfo {
     pub n_volumes: Vec<usize>,
     pub volumes: Vec<Vec<ElementVolumeInfo>>,
+    ///Compartments holding at least one element
+    pub non_empty_compartments: Vec<usize>,
 }
 
 impl CompartmentInfo {
@@ -33,10 +35,19 @@ impl CompartmentInfo {
             .map(|n_volume| vec![ElementVolumeInfo::default(); *n_volume])
             .collect();
 
+        let non_empty_compartments = (0..volume_per_compartment.len())
+            .filter(|&compartment_id| volume_per_compartment[compartment_id] != 0)
+            .collect();
+
         Self {
             n_volumes: volume_per_compartment,
             volumes,
+            non_empty_compartments,
         }
+    }
+
+    pub fn n_non_empty_compartments(&self) -> usize {
+        self.non_empty_compartments.len()
     }
 
     pub fn fill(&mut self, geometry: &CMGeometry) {
@@ -93,14 +104,8 @@ impl CountVolumeElement {
     pub fn into_reduce(self) -> (CompartmentInfo, AInterfacesInfo) {
         let at_interface: Vec<usize> = self.at_interface.into_iter().filter(|&v| v != 0).collect();
 
-        let per_compartment: Vec<usize> = self
-            .per_compartment
-            .into_iter()
-            .filter(|&v| v != 0)
-            .collect();
-
         (
-            CompartmentInfo::new(per_compartment),
+            CompartmentInfo::new(self.per_compartment),
             AInterfacesInfo::new(at_interface),
         )
     }
@@ -114,9 +119,5 @@ impl CountVolumeElement {
 
     pub fn n_interfaces(&self) -> usize {
         self.at_interface.iter().filter(|&&v| v > 0).count()
-    }
-
-    pub fn n_zone_with_volume_element(&self) -> usize {
-        self.per_compartment.iter().filter(|v| **v != 0).count()
     }
 }
