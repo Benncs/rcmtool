@@ -3,8 +3,10 @@
 use crate::{
     errors::ModelError,
     grid::CompartmentMesh,
-    model::geometry::{InletPosition, OpenPhase},
-    model::interfaces::{AInterfacesInfo, InterfaceFlow},
+    model::{
+        geometry::{InletPosition, OpenPhase},
+        interfaces::{AInterfacesInfo, InterfaceFlow, InterfaceInfo},
+    },
 };
 use std::collections::HashMap;
 
@@ -101,9 +103,18 @@ fn calculate_balance(
 
 fn apply_scaling(flows: &mut [InterfaceFlow], interfaces: &AInterfacesInfo, factor: &[f64]) {
     //Apply scaling
+    // for (i_interface, flow) in flows.iter_mut().enumerate() {
+    //     let source_id = interfaces.ids[i_interface].source_id;
+    //     let target_id = interfaces.ids[i_interface].target_id;
+    //     flow.source_flow *= factor[source_id];
+    //     flow.target_flow *= factor[target_id];
+    // }
+
     for (i_interface, flow) in flows.iter_mut().enumerate() {
-        let source_id = interfaces.ids[i_interface].source_id;
-        let target_id = interfaces.ids[i_interface].target_id;
+        let InterfaceInfo {
+            source_id,
+            target_id,
+        } = interfaces.ids[i_interface];
         flow.source_flow *= factor[source_id];
         flow.target_flow *= factor[target_id];
     }
@@ -263,6 +274,11 @@ pub fn balance_2(
         .map(|zone| (zone, cell_flow[non_empty_compartments[zone]]))
         .collect();
 
+    let exchange: Vec<f64> = flows
+        .iter()
+        .map(|f| f.source_flow.min(f.target_flow))
+        .collect();
+
     //One more pass than scalings so that the residual checked is the one of the returned map
     for iteration in 0..=settings.max_iterations {
         inflow.fill(0.);
@@ -280,6 +296,13 @@ pub fn balance_2(
 
         calculate_scale_factor(&inflow, &outflow, &mut factor);
         apply_scaling(flows, interfaces, &factor);
+    }
+
+    //Give back the exchange removed by the balancing
+    for (f, e) in flows.iter_mut().zip(&exchange) {
+        let s = (e - f.source_flow.min(f.target_flow)).max(0.);
+        f.source_flow += s;
+        f.target_flow += s;
     }
 
     if report.residual > settings.max_divergence {
