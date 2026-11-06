@@ -15,6 +15,8 @@ use cmtool_data::{RawData, RawDataFlux, RawDataScalar};
 use model::{CMGeometry, CMModel, Scalar, Vector};
 use std::{path::Path, sync::Arc};
 
+use crate::model::BalanceReport;
+
 fn resolve_path(
     root: &impl AsRef<std::path::Path>,
     relative_path: &str,
@@ -203,6 +205,24 @@ impl CMHandle {
         )
     }
 
+    ///Writes inlet and outlet in `root`
+    pub fn dump_phase_info(
+        &self,
+        root: impl AsRef<std::path::Path>,
+        report: BalanceReport,
+    ) -> Result<(String, String), CoreError> {
+        let n_zone = self.real_volume().len();
+        let name_i = String::from("inletG.raw");
+        let name_o = String::from("outletG.raw");
+        for (boundary, file) in [(&report.inlet, &name_i), (&report.outlet, &name_o)] {
+            let mut dense = vec![0.; n_zone];
+            boundary.iter().for_each(|&(zone, f)| dense[zone] = f);
+            let path = root.as_ref().join(file);
+            RawDataScalar::from(dense.as_slice()).write_raw(path.to_str().unwrap())?;
+        }
+        Ok((name_i, name_o))
+    }
+
     ///Integrates a scalar over each compartment, weighting every element by `phase_fraction`
     ///first, so a field carried by one phase is integrated over the volume that phase occupies.
     ///Scaling the compartment integral afterwards is not the same number unless the field and
@@ -255,12 +275,13 @@ impl CMHandle {
         let vector =
             Vector::new(v, &self.cm_geometry, &self.eg_geometry).scale_by(phase_fraction)?;
 
-        let (flow_data, report) =
+        let (flow_data, opt_report) =
             self.model
                 .compute_flux_between_compartments(vector, &self.balance, phase)?;
 
         flow_data.write_raw(&format!("{}.raw", res_name.as_ref().to_str().unwrap()))?;
-        Ok(report)
+
+        Ok(opt_report)
     }
 
     pub fn dump_vector_raw(

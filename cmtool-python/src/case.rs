@@ -23,20 +23,21 @@ pub enum CMExportTypeWrapper {
     GasOutlet,
 }
 
-impl From<CMExportTypeWrapper> for cmtool_data::CMAExportType {
+impl From<CMExportTypeWrapper> for cmtool_data::CMExportType {
     fn from(value: CMExportTypeWrapper) -> Self {
+        use cmtool_data::PhaseCM::{Gas, Liquid};
         match value {
-            CMExportTypeWrapper::LiquidFlow => Self::LiquidFlow,
-            CMExportTypeWrapper::GasFlow => Self::GasFlow,
-            CMExportTypeWrapper::LiquidVolume => Self::LiquidVolume,
-            CMExportTypeWrapper::GasVolume => Self::GasVolume,
+            CMExportTypeWrapper::LiquidFlow => Self::Flow(Liquid),
+            CMExportTypeWrapper::GasFlow => Self::Flow(Gas),
+            CMExportTypeWrapper::LiquidVolume => Self::Volume(Liquid),
+            CMExportTypeWrapper::GasVolume => Self::Volume(Gas),
             CMExportTypeWrapper::EnergyDissipation => Self::EnergyDissipation,
             CMExportTypeWrapper::Kla => Self::Kla,
-            CMExportTypeWrapper::Other => Self::Other,
-            CMExportTypeWrapper::LiquidInlet => Self::LiquidInlet,
-            CMExportTypeWrapper::LiquidOutlet => Self::LiquidOutlet,
-            CMExportTypeWrapper::GasInlet => Self::GasInlet,
-            CMExportTypeWrapper::GasOutlet => Self::GasOutlet,
+            CMExportTypeWrapper::Other => Self::Other("Unnamed".to_string()),
+            CMExportTypeWrapper::LiquidInlet => Self::Inlet(Liquid),
+            CMExportTypeWrapper::LiquidOutlet => Self::Outlet(Liquid),
+            CMExportTypeWrapper::GasInlet => Self::Inlet(Gas),
+            CMExportTypeWrapper::GasOutlet => Self::Outlet(Gas),
         }
     }
 }
@@ -49,8 +50,7 @@ pub struct CMCaseWrapper(cmtool_data::CMCase);
 #[pymethods]
 impl CMCaseWrapper {
     pub fn add(&mut self, stype: CMExportTypeWrapper, relative_path: &str) {
-        let c: cmtool_data::CMAExportType = stype.into();
-        self.0.add(c, relative_path);
+        self.0.add(stype, relative_path);
     }
 
     pub fn write(&self, _py: Python<'_>, path: &str) -> PyResult<()> {
@@ -60,7 +60,7 @@ impl CMCaseWrapper {
         Ok(())
     }
     pub fn resolve(&self, root: &str, stype: CMExportTypeWrapper) -> Option<Vec<String>> {
-        self.0.resolve_all(root, stype.into())
+        self.0.resolve_all(root, stype)
     }
 
     ///Gas inlet compartments with their flow, None for a closed gas phase

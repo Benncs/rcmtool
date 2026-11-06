@@ -220,8 +220,9 @@ impl CMHandleWrapper {
         res_name: &str,
         path: &str,
         gas_fraction: &str,
+        root: &str,
         phase: Option<OpenPhaseWrapper>,
-    ) -> PyResult<()> {
+    ) -> PyResult<Option<(String, String)>> {
         let phase: Option<cmtool_core::model::OpenPhase> = {
             match phase {
                 Some(v) => Some(v.0),
@@ -229,14 +230,16 @@ impl CMHandleWrapper {
             }
         };
         py.detach(|| {
-            self.handle.dump_vector_phase_fraction(
+            let report = self.handle.dump_vector_phase_fraction(
                 res_name,
                 path,
                 self.handle.get_scalar(gas_fraction)?,
                 phase,
-            )
+            )?;
+            report
+                .map(|report| self.handle.dump_phase_info(root, report))
+                .transpose()
         })
-        .map(|_| ())
         .map_err(CoreErrorWrapper::from)
         .map_err(Into::into)
     }
@@ -282,6 +285,7 @@ impl CMHandleWrapper {
         .map_err(CoreErrorWrapper::from)
         .map_err(Into::into)
     }
+
     #[allow(clippy::too_many_arguments)]
     fn dump_vector_from_scalar_gas(
         &self,
@@ -291,8 +295,9 @@ impl CMHandleWrapper {
         path_j: &str,
         path_k: &str,
         gas_fraction: &str,
+        root: &str,
         phase: Option<OpenPhaseWrapper>,
-    ) -> PyResult<()> {
+    ) -> PyResult<Option<(String, String)>> {
         let phase: Option<cmtool_core::model::OpenPhase> = {
             match phase {
                 Some(v) => Some(v.0),
@@ -300,16 +305,18 @@ impl CMHandleWrapper {
             }
         };
         py.detach(|| {
-            self.handle.dump_vector_from_scalar(
+            let (_, report) = self.handle.dump_vector_from_scalar(
                 res_name,
                 path_i,
                 path_j,
                 path_k,
                 Some(self.handle.get_scalar(gas_fraction)?),
                 phase,
-            )
+            )?;
+            report
+                .map(|report| self.handle.dump_phase_info(root, report))
+                .transpose()
         })
-        .map(|_| ())
         .map_err(CoreErrorWrapper::from)
         .map_err(Into::into)
     }

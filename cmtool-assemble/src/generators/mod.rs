@@ -9,17 +9,22 @@ pub use artefact::GenerateContract;
 mod descriptors;
 
 use cmtool_data::{
-    CMAExportType, CMCase, CMCaseJson, CMCaseReader, DEFAULT_CASE_FILE_NAME, PhaseCM, RawData,
+    CMCase, CMCaseJson, CMCaseReader, CMExportType, DEFAULT_CASE_FILE_NAME, PhaseCM, RawData,
     RawDataFlux, RawDataScalar, RawFlux, RawPhase,
 };
 pub use descriptors::{PFRDescription, Reactor0DDescriptor};
 
-const LIQUID_PAIR: (CMAExportType, CMAExportType) =
-    (CMAExportType::LiquidFlow, CMAExportType::LiquidVolume);
+const LIQUID_PAIR: (CMExportType, CMExportType) = (
+    CMExportType::Flow(PhaseCM::Liquid),
+    CMExportType::Volume(PhaseCM::Liquid),
+);
 
-const GAS_PAIR: (CMAExportType, CMAExportType) = (CMAExportType::GasFlow, CMAExportType::GasVolume);
+const GAS_PAIR: (CMExportType, CMExportType) = (
+    CMExportType::Flow(PhaseCM::Gas),
+    CMExportType::Volume(PhaseCM::Gas),
+);
 
-type PairType = (CMAExportType, CMAExportType);
+type PairType = (CMExportType, CMExportType);
 
 const PAIRS: (PairType, PairType) = (LIQUID_PAIR, GAS_PAIR);
 
@@ -70,8 +75,8 @@ fn read_case_phases(
     case: &CMCase,
     case_dir: &std::path::Path,
 ) -> Result<(RawPhase, Option<RawPhase>, [u32; 3]), CMError> {
-    let read_phase = |flow_type: CMAExportType,
-                      volume_type: CMAExportType,
+    let read_phase = |flow_type: CMExportType,
+                      volume_type: CMExportType,
                       identifier: PhaseCM|
      -> Result<Option<RawPhase>, CMError> {
         let (Some(flow_path), Some(volume_path)) = (
@@ -541,13 +546,13 @@ mod tests {
             .expect("case");
 
         let liquid_volume_path = case
-            .resolve(path, cmtool_data::CMAExportType::LiquidVolume)
+            .resolve(path, cmtool_data::CMExportType::Volume(PhaseCM::Liquid))
             .expect("path");
 
         let liquid_volume =
             cmtool_data::RawDataScalar::read_raw(liquid_volume_path.clone()).expect("Liquid error");
         let gas_volume_path = case
-            .resolve(path, cmtool_data::CMAExportType::GasVolume)
+            .resolve(path, cmtool_data::CMExportType::Volume(PhaseCM::Gas))
             .expect("path");
 
         let gas_volume =
@@ -580,7 +585,7 @@ mod tests {
 
         let case = c.write(path).expect("write");
         let liquid_volume_path = case
-            .resolve(path, cmtool_data::CMAExportType::LiquidVolume)
+            .resolve(path, cmtool_data::CMExportType::Volume(PhaseCM::Liquid))
             .unwrap();
 
         let liquid_volume: f64 = cmtool_data::RawDataScalar::read_raw(liquid_volume_path.clone())
@@ -617,7 +622,7 @@ mod tests {
         let case = gc.write(path).unwrap();
 
         let liquid_volume_path = case
-            .resolve(path, cmtool_data::CMAExportType::LiquidVolume)
+            .resolve(path, cmtool_data::CMExportType::Volume(PhaseCM::Liquid))
             .expect("path");
 
         let liquid_volume =
@@ -643,7 +648,7 @@ mod tests {
             .generate_1d(desc_pfr, Some(path.to_owned()))
             .expect("case");
         let liquid_volume_path = case
-            .resolve(path, cmtool_data::CMAExportType::LiquidVolume)
+            .resolve(path, cmtool_data::CMExportType::Volume(PhaseCM::Liquid))
             .expect("path");
 
         let liquid_volume: f64 = cmtool_data::RawDataScalar::read_raw(liquid_volume_path.clone())
@@ -686,7 +691,7 @@ mod tests {
             .generate_1d(desc, Some(path.to_owned()))
             .expect("case");
         let liquid_volume_path = case
-            .resolve(path, cmtool_data::CMAExportType::LiquidVolume)
+            .resolve(path, cmtool_data::CMExportType::Volume(PhaseCM::Liquid))
             .expect("path");
 
         let liquid_volume: f64 = cmtool_data::RawDataScalar::read_raw(liquid_volume_path.clone())
@@ -697,7 +702,7 @@ mod tests {
             .sum();
 
         let gas_volume_path = case
-            .resolve(path, cmtool_data::CMAExportType::GasVolume)
+            .resolve(path, cmtool_data::CMExportType::Volume(PhaseCM::Gas))
             .expect("path");
         let gas_volume: f64 = cmtool_data::RawDataScalar::read_raw(gas_volume_path.clone())
             .expect("gas error")

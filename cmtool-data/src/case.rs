@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{CMAExportType, CMExportType, DataError, PhaseCM, RawData, RawDataScalar};
+use crate::{CMExportType, DataError, PhaseCM, RawData, RawDataScalar};
 use serde::{Deserialize, Serialize};
 use std::io::{BufReader, Read, Write};
 use std::{collections::HashMap, fs, path::Path};
@@ -21,7 +21,7 @@ pub struct CMCase {
     pub n_div: [u32; 3],
     pub description: String,
     pub time_per_flow_map: f64,
-    paths: HashMap<CMAExportType, String>,
+    paths: HashMap<CMExportType, String>,
     /// Whether the case is spread over sibling `i_0/`, `i_1/`, … folders.
     ///
     /// The serialized name is misspelled (`is_reursive`) and is kept as-is for
@@ -49,7 +49,7 @@ impl std::fmt::Display for CMCase {
         // Show paths, iterating over the HashMap
         writeln!(f, "  - Export Paths:\n")?;
         for export_type in self.paths.keys() {
-            writeln!(f, "    - {:?}\n", export_type)?;
+            writeln!(f, "    - {}\n", String::from(export_type.clone()))?;
         }
 
         writeln!(
@@ -76,19 +76,20 @@ impl CMCase {
     }
 
     pub fn is_two_phase_flow(&self) -> bool {
-        self.paths.contains_key(&CMAExportType::GasVolume)
+        self.paths.contains_key(&CMExportType::Volume(PhaseCM::Gas))
     }
 
-    pub fn add(&mut self, stype: CMAExportType, relative_path: &str) {
-        self.paths.insert(stype, relative_path.to_string());
+    pub fn add(&mut self, stype: impl Into<CMExportType>, relative_path: &str) {
+        self.paths.insert(stype.into(), relative_path.to_string());
     }
 
-    pub fn resolve(&self, root: &str, stype: CMAExportType) -> Option<String> {
-        let rel = self.paths.get(&stype)?;
+    pub fn resolve(&self, root: &str, stype: impl Into<CMExportType>) -> Option<String> {
+        let rel = self.paths.get(&stype.into())?;
         Some(Path::new(root).join(rel).to_str()?.to_string())
     }
 
-    pub fn resolve_all(&self, root: &str, stype: CMAExportType) -> Option<Vec<String>> {
+    pub fn resolve_all(&self, root: &str, stype: impl Into<CMExportType>) -> Option<Vec<String>> {
+        let stype = stype.into();
         let rel = self.paths.get(&stype)?;
         if self.is_recursive {
             Some(
@@ -138,11 +139,15 @@ impl CMCase {
     }
 
     fn check(&self) -> bool {
-        let has_gas_volume = self.paths.contains_key(&CMAExportType::GasVolume);
-        let has_gas_flow = self.paths.contains_key(&CMAExportType::GasFlow);
+        let has_gas_volume = self.paths.contains_key(&CMExportType::Volume(PhaseCM::Gas));
+        let has_gas_flow = self.paths.contains_key(&CMExportType::Flow(PhaseCM::Gas));
 
-        let has_liq_volume = self.paths.contains_key(&CMAExportType::LiquidVolume);
-        let has_liq_flow = self.paths.contains_key(&CMAExportType::LiquidFlow);
+        let has_liq_volume = self
+            .paths
+            .contains_key(&CMExportType::Volume(PhaseCM::Liquid));
+        let has_liq_flow = self
+            .paths
+            .contains_key(&CMExportType::Flow(PhaseCM::Liquid));
 
         let ok_gas = if has_gas_volume && !has_gas_flow {
             false
@@ -160,9 +165,9 @@ impl CMCase {
 
         //An open phase has both an inlet and an outlet, on a flow map
         let ok_open = [PhaseCM::Liquid, PhaseCM::Gas].iter().all(|&phase| {
-            let has_inlet = self.paths.contains_key(&CMExportType::Inlet(phase).into());
-            let has_outlet = self.paths.contains_key(&CMExportType::Outlet(phase).into());
-            let has_flow = self.paths.contains_key(&CMExportType::Flow(phase).into());
+            let has_inlet = self.paths.contains_key(&CMExportType::Inlet(phase));
+            let has_outlet = self.paths.contains_key(&CMExportType::Outlet(phase));
+            let has_flow = self.paths.contains_key(&CMExportType::Flow(phase));
             has_inlet == has_outlet && (!has_inlet || has_flow)
         });
 
@@ -172,17 +177,17 @@ impl CMCase {
     ///Compartments the phase enters through with their flow, None for a closed phase.
     ///`root` is the folder of the flow map (`i_<n>` for a recursive case)
     pub fn get_inlet(&self, root: &str, phase: PhaseCM) -> Option<Vec<(usize, f64)>> {
-        self.read_boundary(root, CMExportType::Inlet(phase).into())
+        self.read_boundary(root, CMExportType::Inlet(phase))
     }
 
     ///Compartments the phase leaves through with their flow, None for a closed phase.
     ///`root` is the folder of the flow map (`i_<n>` for a recursive case)
     pub fn get_outlet(&self, root: &str, phase: PhaseCM) -> Option<Vec<(usize, f64)>> {
-        self.read_boundary(root, CMExportType::Outlet(phase).into())
+        self.read_boundary(root, CMExportType::Outlet(phase))
     }
 
     //The file is dense, a compartment outside the boundary holds 0
-    fn read_boundary(&self, root: &str, stype: CMAExportType) -> Option<Vec<(usize, f64)>> {
+    fn read_boundary(&self, root: &str, stype: CMExportType) -> Option<Vec<(usize, f64)>> {
         let scalar = RawDataScalar::read_raw(self.resolve(root, stype)?)?;
         Some(
             scalar
@@ -344,7 +349,7 @@ impl CMCaseReader for CCMCaseInfo {
         for _ in 0..map_size {
             buffer.read_exact(&mut char_buf)?;
 
-            let key = CMAExportType::from(i8::from_le_bytes(char_buf));
+            let key = CMExportType::from(i8::from_le_bytes(char_buf));
 
             buffer.read_exact(&mut buf)?;
             let string_size = u32::from_le_bytes(buf);
@@ -360,6 +365,7 @@ impl CMCaseReader for CCMCaseInfo {
     }
 }
 
+#[allow(deprecated)]
 impl CMCaseWriter for CCMCaseInfo {
     fn write_case(case: CMCase, path: &Path) -> Result<(), DataError> {
         if !case.check() {
@@ -382,12 +388,14 @@ impl CMCaseWriter for CCMCaseInfo {
         let legacy_paths: Vec<_> = case
             .paths
             .iter()
-            .filter(|(key, _)| key.is_legacy())
+            .filter_map(|(key, value)| {
+                Some((crate::CMAExportType::try_from(key.clone()).ok()?, value))
+            })
             .collect();
         file.write_all(&(legacy_paths.len() as u64).to_le_bytes())?;
 
         for (key, value) in legacy_paths {
-            file.write_all(&(*key as i8).to_le_bytes())?;
+            file.write_all(&(key as i8).to_le_bytes())?;
             let value_bytes = value.as_bytes();
             file.write_all(&(value_bytes.len() as u32).to_le_bytes())?;
             file.write_all(value_bytes)?;
@@ -422,7 +430,12 @@ mod test {
         assert!(case.n_div == [6, 6, 12]);
         assert!(case.description == *"Sanofi");
         assert!(case.time_per_flow_map == 0.);
-        assert!(case.paths.get(&CMAExportType::LiquidVolume).unwrap() == "./raw/./vofL.raw");
+        assert!(
+            case.paths
+                .get(&CMExportType::Volume(PhaseCM::Liquid))
+                .unwrap()
+                == "./raw/./vofL.raw"
+        );
 
         eprintln!("{:?}", case)
     }
@@ -446,7 +459,13 @@ mod test {
         assert!(wr_case.n_div == [6, 6, 12]);
         assert!(wr_case.description == *"Sanofi");
         assert!(wr_case.time_per_flow_map == 0.);
-        assert!(wr_case.paths.get(&CMAExportType::LiquidVolume).unwrap() == "./raw/./vofL.raw");
+        assert!(
+            wr_case
+                .paths
+                .get(&CMExportType::Volume(PhaseCM::Liquid))
+                .unwrap()
+                == "./raw/./vofL.raw"
+        );
 
         std::fs::remove_file("./case_test").unwrap();
     }
@@ -535,8 +554,11 @@ mod test {
 
         assert!(case.get_folders("./this_directory_does_not_exist").is_err());
         assert!(
-            case.resolve_all("./this_directory_does_not_exist", CMAExportType::LiquidFlow)
-                .is_none()
+            case.resolve_all(
+                "./this_directory_does_not_exist",
+                CMExportType::Flow(PhaseCM::Liquid)
+            )
+            .is_none()
         );
     }
 
@@ -560,17 +582,17 @@ mod test {
     #[test]
     fn open_phase_needs_inlet_outlet_and_flow() {
         let mut case = CMCase::new([1, 1, 2], 1., None, false);
-        case.add(CMAExportType::GasFlow, "flowG.raw");
-        case.add(CMAExportType::GasVolume, "vofG.raw");
-        case.add(CMAExportType::GasInlet, "inletG.raw");
+        case.add(CMExportType::Flow(PhaseCM::Gas), "flowG.raw");
+        case.add(CMExportType::Volume(PhaseCM::Gas), "vofG.raw");
+        case.add(CMExportType::Inlet(PhaseCM::Gas), "inletG.raw");
         assert!(!case.check());
 
-        case.add(CMAExportType::GasOutlet, "outletG.raw");
+        case.add(CMExportType::Outlet(PhaseCM::Gas), "outletG.raw");
         assert!(case.check());
 
         let mut no_flow = CMCase::new([1, 1, 2], 1., None, false);
-        no_flow.add(CMAExportType::GasInlet, "inletG.raw");
-        no_flow.add(CMAExportType::GasOutlet, "outletG.raw");
+        no_flow.add(CMExportType::Inlet(PhaseCM::Gas), "inletG.raw");
+        no_flow.add(CMExportType::Outlet(PhaseCM::Gas), "outletG.raw");
         assert!(!no_flow.check());
     }
 
@@ -578,16 +600,16 @@ mod test {
     fn legacy_ignores_open_phase() {
         let path = std::env::temp_dir().join("cmtool_legacy_open_cma_case");
         let mut case = CMCase::new([1, 1, 2], 1., None, false);
-        case.add(CMAExportType::GasFlow, "flowG.raw");
-        case.add(CMAExportType::GasVolume, "vofG.raw");
-        case.add(CMAExportType::GasInlet, "inletG.raw");
-        case.add(CMAExportType::GasOutlet, "outletG.raw");
+        case.add(CMExportType::Flow(PhaseCM::Gas), "flowG.raw");
+        case.add(CMExportType::Volume(PhaseCM::Gas), "vofG.raw");
+        case.add(CMExportType::Inlet(PhaseCM::Gas), "inletG.raw");
+        case.add(CMExportType::Outlet(PhaseCM::Gas), "outletG.raw");
 
         CCMCaseInfo::write_case(case, &path).unwrap();
         let read = CCMCaseInfo::read_case(&path).unwrap();
-        assert!(read.paths.contains_key(&CMAExportType::GasFlow));
-        assert!(!read.paths.contains_key(&CMAExportType::GasInlet));
-        assert!(!read.paths.contains_key(&CMAExportType::GasOutlet));
+        assert!(read.paths.contains_key(&CMExportType::Flow(PhaseCM::Gas)));
+        assert!(!read.paths.contains_key(&CMExportType::Inlet(PhaseCM::Gas)));
+        assert!(!read.paths.contains_key(&CMExportType::Outlet(PhaseCM::Gas)));
 
         remove_file(&path).unwrap();
     }
@@ -602,7 +624,7 @@ mod test {
             .unwrap();
 
         let mut case = CMCase::new([1, 1, 4], 1., None, false);
-        case.add(CMAExportType::GasInlet, "inletG.raw");
+        case.add(CMExportType::Inlet(PhaseCM::Gas), "inletG.raw");
         let root_str = root.to_str().unwrap();
 
         assert_eq!(

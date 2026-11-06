@@ -179,7 +179,7 @@ pub fn generate_flowmap(
 
 #[cfg(test)]
 mod test {
-    use cmtool_data::{CMAExportType, CMCaseJson, CMCaseReader, CMCaseWriter, RawData};
+    use cmtool_data::{CMCaseJson, CMCaseReader, CMCaseWriter, CMExportType, PhaseCM, RawData};
 
     ///Existing case of a single compartment, as a ReactorFromFile would point to
     fn write_existing_case(path: &str, gas_fraction: f64) {
@@ -239,10 +239,10 @@ mod test {
         let merged = CMCaseJson::read_case(std::path::Path::new(root).join("cma_case").as_path())
             .expect("merged case");
         let flow_path = merged
-            .resolve(root, CMAExportType::LiquidFlow)
+            .resolve(root, CMExportType::Flow(PhaseCM::Liquid))
             .expect("flow");
         let volume_path = merged
-            .resolve(root, CMAExportType::LiquidVolume)
+            .resolve(root, CMExportType::Volume(PhaseCM::Liquid))
             .expect("volume");
 
         let flow = cmtool_data::RawDataFlux::read_raw(flow_path).expect("liquid flow");
@@ -396,13 +396,13 @@ mod test {
             .expect("merged case");
         let liquid = cmtool_data::RawDataScalar::read_raw(
             merged
-                .resolve(root, CMAExportType::LiquidVolume)
+                .resolve(root, CMExportType::Volume(PhaseCM::Liquid))
                 .expect("volume"),
         )
         .expect("liquid volume");
         let gas = cmtool_data::RawDataScalar::read_raw(
             merged
-                .resolve(root, CMAExportType::GasVolume)
+                .resolve(root, CMExportType::Volume(PhaseCM::Gas))
                 .expect("gas volume path"),
         )
         .expect("gas volume");

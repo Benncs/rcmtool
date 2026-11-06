@@ -3,7 +3,8 @@ use std::path::Path;
 use cmtool::CmtoolError;
 use cmtool_core::Reduction;
 use cmtool_data::{
-    CMAExportType, CMCase, CMCaseJson, CMCaseWriter, DEFAULT_CASE_FILE_NAME, RawData, RawDataScalar,
+    CMCase, CMCaseJson, CMCaseWriter, CMExportType, DEFAULT_CASE_FILE_NAME, PhaseCM, RawData,
+    RawDataScalar,
 };
 
 use crate::{
@@ -23,7 +24,7 @@ fn dump_phase_flow(
 ) -> Result<Option<cmtool_core::model::BalanceReport>, CmtoolError> {
     let path = |name: &String| Path::new(root).join(name);
 
-    let report = match files {
+    let opt_report = match files {
         [vector] => match fraction {
             Some(fraction) => {
                 handle.dump_vector_phase_fraction(res_name, path(vector), fraction, phase)?
@@ -46,7 +47,7 @@ fn dump_phase_flow(
         }
     };
 
-    Ok(report)
+    Ok(opt_report)
 }
 
 ///Builds a case out of velocities given as separate scalar components, which is how a CFD export
@@ -114,7 +115,7 @@ pub fn manual_main(common: CommonArgs, args: ManualArgs) -> Result<(), CmtoolErr
             fraction,
             None,
         )?;
-        case.add(CMAExportType::LiquidFlow, "flowL.raw");
+        case.add(CMExportType::Flow(PhaseCM::Liquid), "flowL.raw");
         has_flow_map = true;
     }
 
@@ -154,14 +155,22 @@ pub fn manual_main(common: CommonArgs, args: ManualArgs) -> Result<(), CmtoolErr
             gas_fraction,
             Some(phase),
         )?;
-        case.add(CMAExportType::GasFlow, "flowG.raw");
+        case.add(CMExportType::Flow(PhaseCM::Gas), "flowG.raw");
 
         //Compartments the gas went in and out through, dense: 0 outside of them
         if let Some(report) = report {
             let n_zone = handle.real_volume().len();
             for (boundary, file, stype) in [
-                (&report.inlet, "inletG.raw", CMAExportType::GasInlet),
-                (&report.outlet, "outletG.raw", CMAExportType::GasOutlet),
+                (
+                    &report.inlet,
+                    "inletG.raw",
+                    CMExportType::Inlet(PhaseCM::Gas),
+                ),
+                (
+                    &report.outlet,
+                    "outletG.raw",
+                    CMExportType::Outlet(PhaseCM::Gas),
+                ),
             ] {
                 let mut dense = vec![0.; n_zone];
                 boundary.iter().for_each(|&(zone, f)| dense[zone] = f);
@@ -190,9 +199,9 @@ pub fn manual_main(common: CommonArgs, args: ManualArgs) -> Result<(), CmtoolErr
         .collect();
 
     RawDataScalar::from(liquid_volume.as_slice()).write_raw(&out_path("vofL.raw"))?;
-    case.add(CMAExportType::LiquidVolume, "vofL.raw");
+    case.add(CMExportType::Volume(PhaseCM::Liquid), "vofL.raw");
     if args.gas_fraction.is_some() {
-        case.add(CMAExportType::GasVolume, "vofG.raw");
+        case.add(CMExportType::Volume(PhaseCM::Gas), "vofG.raw");
     }
 
     //Epsilon is the one of the liquid, averaged over the liquid volume of the compartment
@@ -206,7 +215,7 @@ pub fn manual_main(common: CommonArgs, args: ManualArgs) -> Result<(), CmtoolErr
             )?,
             None => handle.dump_scalar(out_path("epsturb"), scalar_path(name), Reduction::Mean)?,
         };
-        case.add(CMAExportType::EnergyDissipation, "epsturb.raw");
+        case.add(CMExportType::EnergyDissipation, "epsturb.raw");
         vtk_scalars.push((tmp_sc, name.to_owned()));
     }
 
