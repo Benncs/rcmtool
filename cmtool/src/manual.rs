@@ -23,7 +23,7 @@ fn dump_phase_flow(
 ) -> Result<Option<cmtool_core::model::BalanceReport>, CmtoolError> {
     let path = |name: &String| Path::new(root).join(name);
 
-    let report = match files {
+    let opt_report = match files {
         [vector] => match fraction {
             Some(fraction) => {
                 handle.dump_vector_phase_fraction(res_name, path(vector), fraction, phase)?
@@ -46,7 +46,7 @@ fn dump_phase_flow(
         }
     };
 
-    Ok(report)
+    Ok(opt_report)
 }
 
 ///Builds a case out of velocities given as separate scalar components, which is how a CFD export

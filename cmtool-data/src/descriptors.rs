@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 ///Legacy type of exported type value in a CM model
-// #[deprecated(since = "0.1.4", note = "use CMExportType")]
+#[deprecated(since = "0.1.4", note = "use CMExportType")]
 //TODO remove where possible
 #[derive(Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Debug, Hash, Clone, Copy)]
 pub enum CMAExportType {
