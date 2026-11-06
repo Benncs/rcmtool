@@ -78,11 +78,11 @@ impl GenerateContract {
         let volumep = format_path_case(&relative_path, &volumep);
 
         case.add(
-            CMExportType::Flow(phase.identifier).into(),
+            CMExportType::Flow(phase.identifier),
             flowp.to_str().expect("UTF-8 path"),
         );
         case.add(
-            CMExportType::Volume(phase.identifier).into(),
+            CMExportType::Volume(phase.identifier),
             volumep.to_str().expect("UTF-8 path"),
         );
 

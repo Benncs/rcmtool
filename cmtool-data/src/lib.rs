@@ -12,7 +12,9 @@ pub use case::{
     CCMCaseInfo, CMCase, CMCaseJson, CMCaseReader, CMCaseWriter, DEFAULT_CASE_FILE_NAME, read_case,
 };
 use core::f64;
-pub use descriptors::{CMAExportType, CMExportType, PhaseCM};
+#[allow(deprecated)]
+pub use descriptors::CMAExportType;
+pub use descriptors::{CMExportType, PhaseCM};
 pub use flowmap::FlowMapDescriptor;
 pub use rawdata::{
     FluxFileHeader, RawData, RawDataFlux, RawDataScalar, RawFlux, RawPhase, RawScalar,
@@ -50,6 +52,9 @@ pub enum DataError {
     /// by other variants.
     #[error("An unknown error occurred during data operation")]
     Unknown,
+
+    #[error("Export type or case can´t be read")]
+    BadTypeCase,
 
     #[error("Data is illed-format")]
     BadData,

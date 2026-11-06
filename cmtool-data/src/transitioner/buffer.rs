@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{CMCase, DataError, FlowMapDescriptor, IterationState, RawData, rawdata};
+use crate::{
+    CMCase, CMExportType, DataError, FlowMapDescriptor, IterationState, PhaseCM, RawData, rawdata,
+};
 use std::{collections::HashMap, ops::Index, sync::Arc};
 
 pub struct RawStateBuffer(
@@ -93,24 +95,24 @@ pub(super) fn read_descriptors(root: &str, case: &CMCase) -> Result<RawStateBuff
     let mut misc = HashMap::new();
 
     //TODO Improve
-    if let Some(eps_path) = case.resolve(root, crate::CMAExportType::EnergyDissipation) {
+    if let Some(eps_path) = case.resolve(root, CMExportType::EnergyDissipation) {
         let scalar_field = rawdata::RawDataScalar::read_raw(eps_path).ok_or(DataError::BadData)?;
         let value: Vec<f64> = scalar_field.values.iter().map(|v| v.value).collect();
         misc.insert(String::from("energy_dissipation"), value);
     }
 
     let liq_flow_path = case
-        .resolve(root, crate::CMAExportType::LiquidFlow)
+        .resolve(root, CMExportType::Flow(PhaseCM::Liquid))
         .ok_or(DataError::BadData)?;
     let liq_vol_path = case
-        .resolve(root, crate::CMAExportType::LiquidVolume)
+        .resolve(root, CMExportType::Volume(PhaseCM::Liquid))
         .ok_or(DataError::BadData)?;
 
     let liquid_descriptor = FlowMapDescriptor::from_path(liq_flow_path, liq_vol_path)?;
 
     let gas_descriptor = match (
-        case.resolve(root, crate::CMAExportType::GasFlow),
-        case.resolve(root, crate::CMAExportType::GasVolume),
+        case.resolve(root, CMExportType::Flow(PhaseCM::Gas)),
+        case.resolve(root, CMExportType::Volume(PhaseCM::Gas)),
     ) {
         (Some(gas_flow), Some(gas_volume)) => {
             Some(FlowMapDescriptor::from_path(gas_flow, gas_volume)?)

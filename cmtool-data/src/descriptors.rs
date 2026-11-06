@@ -14,21 +14,6 @@ pub enum CMAExportType {
     EnergyDissipation,
     Kla,
     Other,
-    //Open phase, not part of the legacy format
-    LiquidInlet,
-    LiquidOutlet,
-    GasInlet,
-    GasOutlet,
-}
-
-impl CMAExportType {
-    ///Written by the legacy binary format, which knows nothing about open phases
-    pub fn is_legacy(self) -> bool {
-        !matches!(
-            self,
-            Self::LiquidInlet | Self::LiquidOutlet | Self::GasInlet | Self::GasOutlet
-        )
-    }
 }
 
 ///Phase name in compartment model
@@ -71,6 +56,8 @@ impl std::str::FromStr for PhaseCM {
 }
 
 ///Enum-Struct based improvement of 'CMAExportType'
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Hash, Clone)]
+#[serde(into = "String", try_from = "String")]
 pub enum CMExportType {
     Flow(PhaseCM),
     Volume(PhaseCM),
@@ -81,6 +68,7 @@ pub enum CMExportType {
     Outlet(PhaseCM),
 }
 
+#[allow(deprecated)]
 impl From<CMAExportType> for CMExportType {
     fn from(value: CMAExportType) -> Self {
         match value {
@@ -91,29 +79,66 @@ impl From<CMAExportType> for CMExportType {
             CMAExportType::EnergyDissipation => Self::EnergyDissipation,
             CMAExportType::Kla => Self::Kla,
             CMAExportType::Other => Self::Other("Unnamed".to_string()),
-            CMAExportType::LiquidInlet => Self::Inlet(PhaseCM::Liquid),
-            CMAExportType::LiquidOutlet => Self::Outlet(PhaseCM::Liquid),
-            CMAExportType::GasInlet => Self::Inlet(PhaseCM::Gas),
-            CMAExportType::GasOutlet => Self::Outlet(PhaseCM::Gas),
         }
     }
 }
 
-impl From<CMExportType> for CMAExportType {
+///Open phases are not part of the legacy format
+#[allow(deprecated)]
+impl TryFrom<CMExportType> for CMAExportType {
+    type Error = crate::DataError;
+
+    fn try_from(val: CMExportType) -> Result<Self, Self::Error> {
+        match val {
+            CMExportType::Flow(PhaseCM::Gas) => Ok(CMAExportType::GasFlow),
+            CMExportType::Flow(PhaseCM::Liquid) => Ok(CMAExportType::LiquidFlow),
+            CMExportType::Volume(PhaseCM::Gas) => Ok(CMAExportType::GasVolume),
+            CMExportType::Volume(PhaseCM::Liquid) => Ok(CMAExportType::LiquidVolume),
+            CMExportType::EnergyDissipation => Ok(CMAExportType::EnergyDissipation),
+            CMExportType::Kla => Ok(CMAExportType::Kla),
+            CMExportType::Other(_) => Ok(CMAExportType::Other),
+            CMExportType::Inlet(_) | CMExportType::Outlet(_) => Err(crate::DataError::BadTypeCase),
+        }
+    }
+}
+
+///Name of the key in the case file
+impl From<CMExportType> for String {
     fn from(val: CMExportType) -> Self {
         match val {
-            // CMExportType::Flow(phase_cm) => {},
-            CMExportType::Flow(PhaseCM::Gas) => CMAExportType::GasFlow,
-            CMExportType::Flow(PhaseCM::Liquid) => CMAExportType::LiquidFlow,
-            CMExportType::Volume(PhaseCM::Gas) => CMAExportType::GasVolume,
-            CMExportType::Volume(PhaseCM::Liquid) => CMAExportType::LiquidVolume,
-            CMExportType::EnergyDissipation => CMAExportType::EnergyDissipation,
-            CMExportType::Kla => CMAExportType::Kla,
-            CMExportType::Other(_) => CMAExportType::Other,
-            CMExportType::Inlet(PhaseCM::Liquid) => CMAExportType::LiquidInlet,
-            CMExportType::Outlet(PhaseCM::Liquid) => CMAExportType::LiquidOutlet,
-            CMExportType::Inlet(PhaseCM::Gas) => CMAExportType::GasInlet,
-            CMExportType::Outlet(PhaseCM::Gas) => CMAExportType::GasOutlet,
+            CMExportType::Flow(PhaseCM::Liquid) => "LiquidFlow",
+            CMExportType::Flow(PhaseCM::Gas) => "GasFlow",
+            CMExportType::Volume(PhaseCM::Gas) => "GasVolume",
+            CMExportType::Volume(PhaseCM::Liquid) => "LiquidVolume",
+            CMExportType::EnergyDissipation => "EnergyDissipation",
+            CMExportType::Kla => "Kla",
+            CMExportType::Other(_) => "Other",
+            CMExportType::Inlet(PhaseCM::Liquid) => "LiquidInlet",
+            CMExportType::Outlet(PhaseCM::Liquid) => "LiquidOutlet",
+            CMExportType::Inlet(PhaseCM::Gas) => "GasInlet",
+            CMExportType::Outlet(PhaseCM::Gas) => "GasOutlet",
+        }
+        .to_string()
+    }
+}
+
+impl TryFrom<String> for CMExportType {
+    type Error = crate::DataError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "LiquidFlow" => Ok(Self::Flow(PhaseCM::Liquid)),
+            "GasFlow" => Ok(Self::Flow(PhaseCM::Gas)),
+            "GasVolume" => Ok(Self::Volume(PhaseCM::Gas)),
+            "LiquidVolume" => Ok(Self::Volume(PhaseCM::Liquid)),
+            "EnergyDissipation" => Ok(Self::EnergyDissipation),
+            "Kla" => Ok(Self::Kla),
+            "Other" => Ok(Self::Other("Unnamed".to_string())),
+            "LiquidInlet" => Ok(Self::Inlet(PhaseCM::Liquid)),
+            "LiquidOutlet" => Ok(Self::Outlet(PhaseCM::Liquid)),
+            "GasInlet" => Ok(Self::Inlet(PhaseCM::Gas)),
+            "GasOutlet" => Ok(Self::Outlet(PhaseCM::Gas)),
+            _ => Err(crate::DataError::BadData),
         }
     }
 }
@@ -157,6 +182,7 @@ impl From<i8> for CMExportType {
     }
 }
 
+#[allow(deprecated)]
 impl From<i8> for CMAExportType {
     fn from(value: i8) -> Self {
         match value {
