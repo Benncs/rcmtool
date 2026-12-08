@@ -63,6 +63,11 @@ impl CMCaseWrapper {
         self.0.resolve_all(root, stype)
     }
 
+    #[getter]
+    pub fn n_div(&self) -> [u32; 3] {
+        self.0.n_div
+    }
+
     ///Gas inlet compartments with their flow, None for a closed gas phase
     pub fn get_inlet_gas(&self, root: &str) -> Option<Vec<(usize, f64)>> {
         self.0.get_inlet(root, cmtool_data::PhaseCM::Gas)
