@@ -101,6 +101,12 @@ pub(super) fn read_descriptors(root: &str, case: &CMCase) -> Result<RawStateBuff
         misc.insert(String::from("energy_dissipation"), value);
     }
 
+    if let Some(eps_path) = case.resolve(root, CMExportType::Kla) {
+        let scalar_field = rawdata::RawDataScalar::read_raw(eps_path).ok_or(DataError::BadData)?;
+        let value: Vec<f64> = scalar_field.values.iter().map(|v| v.value).collect();
+        misc.insert(String::from("kla"), value);
+    }
+
     let liq_flow_path = case
         .resolve(root, CMExportType::Flow(PhaseCM::Liquid))
         .ok_or(DataError::BadData)?;
