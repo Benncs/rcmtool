@@ -231,6 +231,8 @@ fn apply_open_phase(
 ///repeating it converges the same way Sinkhorn balancing does.
 /// for open phase injected flow added to what enters the inlet compartments and the
 ///extracted flow to what leaves the outlet ones, neither is scaled.
+#[allow(clippy::too_many_arguments)]
+//TODO improve signature
 pub fn balance_2(
     settings: &BalanceSettings,
     n_zone: usize,
