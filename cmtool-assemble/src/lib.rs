@@ -91,8 +91,11 @@ pub fn headless_generate(
     //Useless because already created in continue_parsing_with_path
     //TODO: keep it here and returns errors if not exist
     let root_dir = path.as_ref().to_str().expect("path str").to_owned();
+
     std::fs::create_dir_all(&root_dir)?;
-    generate_domain(&root_dir, &contents)?;
+    // generate_domain(&root_dir, &contents)?;
+    //
+    generate_and_write_domain(&root_dir, &contents)?;
     Ok(())
 }
 
